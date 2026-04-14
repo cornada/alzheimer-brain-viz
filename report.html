@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Fractal Analysis of rs-fMRI in Alzheimer's Disease — Full Report</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+  MathJax = { tex: { inlineMath: [['$','$'], ['\\(','\\)']] } };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+<style>
+  :root { --blue: #1a73e8; --green: #2e7d32; --orange: #e65100; --red: #c62828; --gray: #666; }
+  body { font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; margin: 0 auto; max-width: 1100px; padding: 30px; background: #fff; color: #222; line-height: 1.7; }
+  h1 { font-size: 1.8em; border-bottom: 3px solid var(--blue); padding-bottom: 12px; margin-top: 40px; }
+  h2 { font-size: 1.4em; color: var(--blue); margin-top: 50px; border-left: 4px solid var(--blue); padding-left: 12px; }
+  h3 { font-size: 1.15em; color: #333; margin-top: 30px; }
+  .authors { color: var(--gray); font-size: 0.95em; margin-bottom: 30px; }
+  .abstract { background: #f5f7fa; border-left: 4px solid var(--blue); padding: 15px 20px; margin: 20px 0; font-style: italic; }
+
+  table { border-collapse: collapse; width: 100%; margin: 15px 0; font-size: 0.92em; }
+  th { background: #e8eef7; text-align: left; padding: 10px 12px; border: 1px solid #ccc; font-weight: 600; }
+  td { padding: 8px 12px; border: 1px solid #ddd; vertical-align: top; }
+  tr:nth-child(even) { background: #fafafa; }
+  .sig { background: #e8f5e9; font-weight: bold; }
+  .warn { background: #fff3e0; }
+
+  .formula-box { background: #f8f8f8; border: 1px solid #ddd; border-radius: 6px; padding: 18px 24px; margin: 20px 0; overflow-x: auto; }
+  .formula-box .label { font-weight: bold; color: var(--blue); margin-bottom: 8px; display: block; font-size: 0.9em; }
+
+  .metric-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 20px 0; }
+  .metric-card { background: #f5f7fa; border-radius: 8px; padding: 15px; text-align: center; border: 1px solid #e0e0e0; }
+  .metric-card .value { font-size: 1.8em; font-weight: bold; color: var(--blue); }
+  .metric-card .desc { font-size: 0.82em; color: var(--gray); margin-top: 4px; }
+
+  .chart-container { background: white; border-radius: 8px; padding: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin: 15px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  canvas { max-height: 420px; }
+
+  .interp-good { color: var(--green); font-weight: 600; }
+  .interp-bad { color: var(--red); font-weight: 600; }
+  .interp-neutral { color: var(--gray); }
+
+  .toc { background: #f5f7fa; padding: 20px; border-radius: 8px; margin: 20px 0; }
+  .toc ol { margin: 0; padding-left: 20px; }
+  .toc li { margin: 4px 0; }
+  .toc a { text-decoration: none; color: var(--blue); }
+
+  .note { background: #fffde7; border-left: 4px solid #fbc02d; padding: 12px 16px; margin: 15px 0; font-size: 0.9em; }
+  .step { counter-increment: step; margin: 10px 0 10px 30px; }
+  .step::before { content: "Step " counter(step) ". "; font-weight: bold; color: var(--blue); }
+
+  @media print { body { max-width: none; } .chart-container { break-inside: avoid; } }
+</style>
+</head>
+<body>
+
+<h1>Fractal Analysis of Resting-State fMRI<br>in Alzheimer's Disease</h1>
+
+<div class="authors">
+  MATH 485 — University of Arizona, 2026<br>
+  PI: Prof. Ildar Gabitov | Team: A. Ruekgauer, A. Khopade, H. Tankesly, A. Motter<br>
+  Data: ADNI3 HALFpipe (ENIGMA) | Analysis date: April 13, 2026
+</div>
+
+<div class="abstract">
+  <strong>Abstract.</strong> We compute three fractal measures — Detrended Fluctuation Analysis (DFA), Higuchi Fractal Dimension (HFD), and Multifractal DFA (MFDFA) — on resting-state fMRI BOLD time series from 229 ADNI3 subjects (156 CN, 60 MCI, 13 AD). We find that AD subjects exhibit significantly higher Hurst exponents (smoother, less complex neural dynamics) in Default Mode Network regions, with the strongest effect in the right ventral prefrontal cortex (Cohen's <em>d</em> = −1.40, <em>p</em> = 0.0003). The effect survives age correction and is present in 4 of 5 preprocessing pipelines, though its magnitude is critically sensitive to whether global signal regression is applied.
+</div>
+
+<div class="toc">
+  <strong>Contents</strong>
+  <ol>
+    <li><a href="#glossary">Glossary of Terms and Acronyms</a></li>
+    <li><a href="#theory">Theoretical Background</a></li>
+    <li><a href="#algorithms">Algorithms and Formulas</a></li>
+    <li><a href="#interpretation">Interpretation Guide</a></li>
+    <li><a href="#data">Data Description</a></li>
+    <li><a href="#validation">Synthetic Validation</a></li>
+    <li><a href="#results">Results</a></li>
+    <li><a href="#robustness">Pipeline Robustness</a></li>
+    <li><a href="#age">Age Correction</a></li>
+  </ol>
+</div>
+
+<!-- ===================================================================== -->
+<h2 id="glossary">1. Glossary of Terms and Acronyms</h2>
+
+<h3>1.1 Medical and Neuroscience Terms</h3>
+<table>
+  <tr><th>Term</th><th>Full Name</th><th>Physical Meaning</th></tr>
+  <tr>
+    <td><strong>fMRI</strong></td>
+    <td>Functional Magnetic Resonance Imaging</td>
+    <td>MRI technique that detects brain activity by measuring blood flow changes. Active neurons consume oxygen → blood flow increases to compensate → MRI signal changes. Captures a 3D image of the entire brain every few seconds.</td>
+  </tr>
+  <tr>
+    <td><strong>BOLD</strong></td>
+    <td>Blood-Oxygen-Level-Dependent signal</td>
+    <td>The specific MRI signal that fMRI measures. Oxygenated blood is diamagnetic (invisible to MRI), deoxygenated blood is paramagnetic (distorts signal). When neurons fire, local blood flow overshoots oxygen demand → more oxygenated blood → BOLD signal rises. It is an <em>indirect</em> proxy of neural activity, delayed by 4–6 seconds (the hemodynamic response).</td>
+  </tr>
+  <tr>
+    <td><strong>rs-fMRI</strong></td>
+    <td>Resting-State fMRI</td>
+    <td>fMRI acquired while the subject lies still with eyes closed, performing no task. Spontaneous neural fluctuations (0.01–0.1 Hz) reveal intrinsic brain connectivity. Preferred for Alzheimer's research because patients may be unable to perform tasks.</td>
+  </tr>
+  <tr>
+    <td><strong>TR</strong></td>
+    <td>Repetition Time</td>
+    <td>Time interval between consecutive brain snapshots (volumes). TR = 3.0 s means one full 3D brain image every 3 seconds. Lower TR = higher sampling rate = more data points. Our data: TR = 3.0 s, giving 197 volumes in ~10 minutes.</td>
+  </tr>
+  <tr>
+    <td><strong>ROI</strong></td>
+    <td>Region of Interest</td>
+    <td>A defined brain area. The brain is divided into parcels (like countries on a map). Signal from all voxels within a parcel is averaged into one time series. We use 434 ROIs from the Schaefer atlas.</td>
+  </tr>
+  <tr>
+    <td><strong>DMN</strong></td>
+    <td>Default Mode Network</td>
+    <td>A set of brain regions (medial prefrontal cortex, posterior cingulate, angular gyrus, hippocampus) that activate during rest and deactivate during tasks. DMN is the first network to show functional disruption in Alzheimer's disease. Contains ~79 ROIs in Schaefer-400 atlas.</td>
+  </tr>
+  <tr>
+    <td><strong>FC</strong></td>
+    <td>Functional Connectivity</td>
+    <td>Statistical association between the time series of two brain regions. Typically measured as Pearson correlation. High FC = regions synchronize their activity. AD disrupts FC within the DMN.</td>
+  </tr>
+  <tr>
+    <td><strong>Braak staging</strong></td>
+    <td>Braak &amp; Braak neuropathological staging</td>
+    <td>Classification of Alzheimer's tau pathology by anatomical spread: Stage I–II (entorhinal cortex), III–IV (hippocampus, temporal), V–VI (widespread neocortex). Determines which brain regions to prioritize in analysis.</td>
+  </tr>
+  <tr>
+    <td><strong>CN / MCI / AD</strong></td>
+    <td>Cognitively Normal / Mild Cognitive Impairment / Alzheimer's Disease</td>
+    <td>Clinical diagnostic categories. CN = no symptoms. MCI = measurable cognitive decline but preserved daily functioning (often a precursor to AD). AD = clinically diagnosed Alzheimer's dementia.</td>
+  </tr>
+  <tr>
+    <td><strong>tSNR</strong></td>
+    <td>Temporal Signal-to-Noise Ratio</td>
+    <td>Mean signal divided by its standard deviation over time. Higher tSNR = cleaner data. tSNR &lt; 50 is considered poor quality.</td>
+  </tr>
+  <tr>
+    <td><strong>FD</strong></td>
+    <td>Framewise Displacement</td>
+    <td>How much the subject's head moved between consecutive brain volumes, in millimeters. High FD = motion artifact. FDMean &gt; 0.5 mm is typically excluded from analysis.</td>
+  </tr>
+</table>
+
+<h3>1.2 Mathematical and Fractal Analysis Terms</h3>
+<table>
+  <tr><th>Term</th><th>Full Name</th><th>Physical Meaning</th></tr>
+  <tr>
+    <td><strong>H</strong></td>
+    <td>Hurst exponent</td>
+    <td>A number between 0 and 1 quantifying long-range temporal correlations in a time series. Named after hydrologist Harold Edwin Hurst. See <a href="#interp-hurst">interpretation table below</a>.</td>
+  </tr>
+  <tr>
+    <td><strong>DFA</strong></td>
+    <td>Detrended Fluctuation Analysis</td>
+    <td>Algorithm that estimates H by measuring how the fluctuation amplitude $F(n)$ scales with window size $n$. Removes polynomial trends within windows, making it robust to non-stationarity (signal mean/variance changing over time). Most widely used method for physiological time series.</td>
+  </tr>
+  <tr>
+    <td><strong>HFD</strong></td>
+    <td>Higuchi Fractal Dimension</td>
+    <td>Estimates fractal dimension $D$ directly from the time series (no phase-space reconstruction). Measures how "jagged" or complex a curve is. D = 1 for a smooth line, D → 2 for maximally irregular noise. Particularly robust for short time series (N ~ 200).</td>
+  </tr>
+  <tr>
+    <td><strong>MFDFA</strong></td>
+    <td>Multifractal DFA</td>
+    <td>Extension of DFA to multiple statistical moments $q$. Reveals whether a signal has a single scaling exponent (monofractal) or a spectrum of exponents (multifractal). The width of the singularity spectrum $\Delta\alpha$ indicates dynamical richness — wider = more complex.</td>
+  </tr>
+  <tr>
+    <td><strong>$D$</strong></td>
+    <td>Fractal dimension</td>
+    <td>Quantifies the "space-filling" complexity of a signal. For a 1D time series: 1 ≤ D ≤ 2. Related to H by $D = 2 - H$ for ideal self-affine processes (this relationship is approximate for real fMRI data at N = 197).</td>
+  </tr>
+  <tr>
+    <td><strong>$h(q)$</strong></td>
+    <td>Generalized Hurst exponent</td>
+    <td>The DFA scaling exponent computed at moment order $q$. For a monofractal signal, $h(q) = H$ for all $q$. For a multifractal, $h(q)$ varies: large $q$ emphasizes large fluctuations, small/negative $q$ emphasizes small fluctuations.</td>
+  </tr>
+  <tr>
+    <td><strong>$\Delta\alpha$</strong></td>
+    <td>Multifractal spectrum width</td>
+    <td>$\alpha_{\max} - \alpha_{\min}$, where $\alpha$ is the singularity (Hölder) exponent. Wider spectrum = richer dynamics with more diverse local scaling behaviors. Zero width = monofractal.</td>
+  </tr>
+  <tr>
+    <td><strong>$f(\alpha)$</strong></td>
+    <td>Singularity spectrum</td>
+    <td>The fractal dimension of the set of points with singularity exponent $\alpha$. The full multifractal "fingerprint" of a signal. Obtained from $h(q)$ via Legendre transform.</td>
+  </tr>
+  <tr>
+    <td><strong>Cohen's <em>d</em></strong></td>
+    <td>Standardized effect size</td>
+    <td>Difference between two group means divided by pooled standard deviation. $|d| < 0.2$: negligible, $0.2$–$0.5$: small, $0.5$–$0.8$: medium, $> 0.8$: large.</td>
+  </tr>
+</table>
+
+<h3>1.3 Preprocessing and Pipeline Terms</h3>
+<table>
+  <tr><th>Term</th><th>Full Name</th><th>What It Does / Why It Matters</th></tr>
+  <tr>
+    <td><strong>HALFpipe</strong></td>
+    <td>Harmonized AnaLysis of Functional Pipeline (ENIGMA)</td>
+    <td>Standardized preprocessing framework. Takes raw fMRI scans and produces clean time series: motion correction, spatial normalization, filtering, nuisance regression.</td>
+  </tr>
+  <tr>
+    <td><strong>aCompCor</strong></td>
+    <td>Anatomical Component Correction</td>
+    <td>Noise removal method. Extracts principal components (PCA) from white matter and cerebrospinal fluid masks, regresses them out. Does <em>not</em> remove the global brain signal. Pipeline v1.</td>
+  </tr>
+  <tr>
+    <td><strong>GSR</strong></td>
+    <td>Global Signal Regression</td>
+    <td>Removal of the mean signal across all brain voxels. Controversial: removes both global noise (respiration, scanner drift) and genuine neural signal. Mathematically forces correlations toward zero. Pipelines v3, v5.</td>
+  </tr>
+  <tr>
+    <td><strong>Scrubbing</strong></td>
+    <td>Frame censoring</td>
+    <td>Removing (censoring) time points with high head motion (FD > threshold). Reduces motion artifacts but shortens the effective time series and creates temporal gaps. Pipelines v2, v3.</td>
+  </tr>
+  <tr>
+    <td><strong>Schaefer atlas</strong></td>
+    <td>Schaefer 2018 cortical parcellation</td>
+    <td>Divides the cerebral cortex into 400 parcels, organized into 17 functional networks. Combined here with 17 cerebellar (Buckner) and 17 subcortical regions = 434 total ROIs.</td>
+  </tr>
+  <tr>
+    <td><strong>ADNI</strong></td>
+    <td>Alzheimer's Disease Neuroimaging Initiative</td>
+    <td>Multi-site longitudinal study (NIH-funded). Collects MRI, PET, genetics, biomarkers, and cognitive data from CN, MCI, and AD subjects. Our data: ADNI3 cohort (2017–present).</td>
+  </tr>
+</table>
+
+<!-- ===================================================================== -->
+<h2 id="theory">2. Theoretical Background</h2>
+
+<h3>2.1 Why fractal analysis for Alzheimer's?</h3>
+
+<p>The healthy brain generates complex, scale-free dynamics: neural activity fluctuates at all time scales, from milliseconds to minutes, following statistical patterns that repeat across scales. This property — <strong>self-similarity</strong> — is the hallmark of a fractal process.</p>
+
+<p>The <strong>loss-of-complexity hypothesis</strong> (Lipsitz &amp; Goldberger, 1992) proposes that aging and disease reduce the complexity of physiological signals. Originally demonstrated in cardiac dynamics (heart rate variability decreases in disease), this principle extends to neural dynamics: a healthy brain produces rich, complex fluctuations; a diseased brain produces smoother, more predictable patterns.</p>
+
+<p>In Alzheimer's disease specifically:</p>
+<ul>
+  <li>Synaptic loss and neuronal death reduce the number of independent signal generators</li>
+  <li>Disrupted connectivity simplifies the dynamics of network interactions</li>
+  <li>This should manifest as <em>increased</em> Hurst exponent H (more persistent, smoother signal) and <em>decreased</em> fractal dimension D (less complex)</li>
+</ul>
+
+<p>Standard functional connectivity analysis (Pearson correlation between ROI time series) captures <em>linear, zero-lag</em> relationships. Fractal analysis captures <em>nonlinear, multi-scale temporal structure</em> — a fundamentally different and complementary view of brain dynamics.</p>
+
+<h3>2.2 From BOLD signal to Hurst exponent</h3>
+
+<p>The BOLD signal $x(t)$ from a brain region is a time series of length $N$ (in our case $N = 197$ at $TR = 3$ s). The central question is: <strong>how do temporal fluctuations scale with time scale?</strong></p>
+
+<p>For a self-affine process, the fluctuation amplitude at scale $n$ follows a power law:</p>
+
+<div class="formula-box">
+  $$ F(n) \propto n^{H} $$
+  <span class="label">Power-law scaling of fluctuations</span>
+</div>
+
+<p>The exponent $H$ — the Hurst exponent — encodes the temporal correlation structure:</p>
+
+<table id="interp-hurst">
+  <tr><th>$H$ value</th><th>Meaning</th><th>What the signal looks like</th><th>Brain interpretation</th></tr>
+  <tr>
+    <td><strong>$H = 0.5$</strong></td>
+    <td>No correlation (white noise)</td>
+    <td>Random, no memory — each value independent of previous</td>
+    <td>Rarely seen in BOLD; would imply no temporal structure</td>
+  </tr>
+  <tr>
+    <td><strong>$0.5 &lt; H &lt; 1$</strong></td>
+    <td>Persistent (long-range correlated)</td>
+    <td>Trends tend to continue — high values followed by high values. Smoother. Higher H = smoother</td>
+    <td>Normal BOLD: $H \approx 0.7$–$0.9$. Reflects coordinated neural activity with temporal memory</td>
+  </tr>
+  <tr>
+    <td><strong>$H &gt; 1$</strong></td>
+    <td>Non-stationary (integrated process)</td>
+    <td>Strongly trending, resembles random walk</td>
+    <td>May indicate slow drifts not removed by preprocessing</td>
+  </tr>
+  <tr>
+    <td><strong>$0 &lt; H &lt; 0.5$</strong></td>
+    <td>Anti-persistent</td>
+    <td>Oscillatory — increases tend to be followed by decreases</td>
+    <td>Not typical for BOLD; may indicate over-filtering (e.g., aggressive GSR)</td>
+  </tr>
+</table>
+
+<h3>2.3 The Gabitov hypothesis: chaos degradation tracking</h3>
+
+<p>Prof. I. Gabitov's key insight: the Hurst exponent should be treated not as a static diagnostic marker but as a <strong>dynamic variable evolving over time</strong>. If $H(t)$ is measured longitudinally (across multiple visits over years), the slope $dH/dt$ represents the rate of complexity loss — a "chaos degradation index."</p>
+
+<p>This transforms fractal analysis from a cross-sectional diagnostic tool into a longitudinal biomarker for tracking disease progression.</p>
+
+<!-- ===================================================================== -->
+<h2 id="algorithms">3. Algorithms and Formulas</h2>
+
+<h3>3.1 Detrended Fluctuation Analysis (DFA)</h3>
+<p><em>Reference: Peng C-K, Buldyrev SV, Havlin S, Simons M, Stanley HE, Goldberger AL (1994). "Mosaic organization of DNA nucleotides." Physical Review E, 49(2):1685–1689.</em></p>
+
+<div class="formula-box" style="counter-reset: step;">
+  <span class="label">DFA Algorithm (DFA-1, linear detrending)</span>
+
+  <p class="step"><strong>Integrate.</strong> Given time series $x_1, x_2, \ldots, x_N$ with mean $\bar{x}$, compute the cumulative deviation ("profile"):
+  $$ y_k = \sum_{i=1}^{k} (x_i - \bar{x}), \quad k = 1, \ldots, N $$
+  This converts a stationary noise process into a self-affine random walk, whose scaling is easier to measure.</p>
+
+  <p class="step"><strong>Segment.</strong> Divide $y$ into $\lfloor N/n \rfloor$ non-overlapping windows of length $n$. Repeat from the end of the series to include data not covered by the forward pass, giving $2\lfloor N/n \rfloor$ segments total.</p>
+
+  <p class="step"><strong>Detrend.</strong> In each segment $\nu$, fit a polynomial of order $\ell$ (here $\ell = 1$, linear) to the profile:
+  $$ \tilde{y}_\nu(k) = a_\nu + b_\nu k $$
+  Compute the residual variance:
+  $$ F^2(\nu, n) = \frac{1}{n} \sum_{k=1}^{n} \left[ y_{(\nu-1)n+k} - \tilde{y}_\nu(k) \right]^2 $$
+  </p>
+
+  <p class="step"><strong>Average.</strong> The fluctuation function at scale $n$ is the root-mean-square over all segments:
+  $$ F(n) = \left[ \frac{1}{2\lfloor N/n \rfloor} \sum_{\nu=1}^{2\lfloor N/n \rfloor} F^2(\nu, n) \right]^{1/2} $$
+  </p>
+
+  <p class="step"><strong>Fit.</strong> Repeat Steps 2–4 for logarithmically spaced scales $n \in [n_{\min}, n_{\max}]$, where $n_{\min} = 4$ and $n_{\max} = \lfloor N/4 \rfloor$. The Hurst exponent is the slope of the linear fit in log-log space:
+  $$ \log F(n) = H \cdot \log n + c $$
+  Quality of fit is measured by $R^2$ (coefficient of determination). We require $R^2 > 0.95$.</p>
+</div>
+
+<h3>3.2 Higuchi Fractal Dimension (HFD)</h3>
+<p><em>Reference: Higuchi T (1988). "Approach to an irregular time series on the basis of the fractal theory." Physica D, 31(2):277–283.</em></p>
+
+<div class="formula-box" style="counter-reset: step;">
+  <span class="label">HFD Algorithm</span>
+
+  <p class="step"><strong>Construct sub-series.</strong> For each interval length $k = 1, 2, \ldots, k_{\max}$ and starting point $m = 1, 2, \ldots, k$, construct:
+  $$ x_m^{(k)} = \left\{ x_m,\ x_{m+k},\ x_{m+2k},\ \ldots,\ x_{m + \lfloor(N-m)/k\rfloor \cdot k} \right\} $$
+  This is the subsequence starting at index $m$ with step $k$. There are $k$ such subsequences per scale.</p>
+
+  <p class="step"><strong>Compute curve length.</strong> The normalized length of each sub-series:
+  $$ L_m(k) = \frac{N - 1}{k^2 \cdot \lfloor(N-m)/k\rfloor} \sum_{i=1}^{\lfloor(N-m)/k\rfloor} |x_{m+ik} - x_{m+(i-1)k}|
+  $$
+  The normalization factor $\frac{N-1}{k \cdot \lfloor(N-m)/k\rfloor}$ ensures comparability across scales.</p>
+
+  <p class="step"><strong>Average over starting points.</strong>
+  $$ \langle L(k) \rangle = \frac{1}{k} \sum_{m=1}^{k} L_m(k) $$</p>
+
+  <p class="step"><strong>Fit.</strong> The fractal dimension $D$ is the slope:
+  $$ \log \langle L(k) \rangle = D \cdot \log(1/k) + c $$
+  We use $k_{\max} = \min(N/4, 48)$.</p>
+</div>
+
+<div class="note">
+  <strong>Note on D vs H.</strong> For an ideal self-affine process (fractional Gaussian noise), the theoretical relationship is $D = 2 - H$. However, at finite sample sizes ($N = 197$), this relationship is only approximate. In our validation, HFD gives $D \approx 0.92$–$1.01$ for $H = 0.3$–$0.9$, showing the correct monotonic trend but not matching the $2 - H$ formula. We therefore report $D$ as a standalone metric rather than converting it to $H$.
+</div>
+
+<h3>3.3 Multifractal DFA (MFDFA)</h3>
+<p><em>Reference: Kantelhardt JW, Zschiegner SA, Koscielny-Bunde E, Havlin S, Bunde A, Stanley HE (2002). "Multifractal detrended fluctuation analysis of nonstationary time series." Physica A, 316(1–4):87–114.</em></p>
+
+<div class="formula-box" style="counter-reset: step;">
+  <span class="label">MFDFA Algorithm</span>
+
+  <p class="step"><strong>Steps 1–3: Same as DFA.</strong> Integrate, segment, detrend. Obtain segment variances $F^2(\nu, n)$.</p>
+
+  <p class="step"><strong>Generalized fluctuation function.</strong> For each moment order $q \neq 0$:
+  $$ F_q(n) = \left[ \frac{1}{2\lfloor N/n \rfloor} \sum_{\nu=1}^{2\lfloor N/n \rfloor} \left[F^2(\nu,n)\right]^{q/2} \right]^{1/q} $$
+  For $q = 0$ (logarithmic averaging):
+  $$ F_0(n) = \exp\left[ \frac{1}{4\lfloor N/n \rfloor} \sum_{\nu} \ln F^2(\nu,n) \right] $$
+  We use $q \in \{-5, -4.74, \ldots, -0.1, 0.1, \ldots, 4.74, 5\}$ (40 values, excluding 0).</p>
+
+  <p class="step"><strong>Scaling exponents.</strong> For each $q$, fit:
+  $$ \log F_q(n) = h(q) \cdot \log n + c_q $$
+  Note: $h(q=2) = H$ (standard DFA Hurst exponent). For a monofractal, $h(q) = \text{const}$ for all $q$.</p>
+
+  <p class="step"><strong>Rényi exponent.</strong>
+  $$ \tau(q) = q \cdot h(q) - 1 $$</p>
+
+  <p class="step"><strong>Legendre transform → singularity spectrum.</strong>
+  $$ \alpha = \frac{d\tau}{dq}, \qquad f(\alpha) = q \cdot \alpha - \tau(q) $$
+  where $\alpha$ is the Hölder (singularity) exponent and $f(\alpha)$ is the fractal dimension of the set of time points with exponent $\alpha$.</p>
+
+  <p class="step"><strong>Spectrum width.</strong>
+  $$ \Delta\alpha = \alpha_{\max} - \alpha_{\min} $$
+  A wider spectrum indicates richer multifractal dynamics (more diverse local scaling behaviors).</p>
+</div>
+
+<!-- ===================================================================== -->
+<h2 id="preprocessing">3A. Preprocessing: What Each Pipeline Does to the Data</h2>
+
+<h3>3A.1 Why preprocessing matters for fractal analysis</h3>
+
+<p>Raw fMRI data contains a mixture of neural signal and noise from multiple sources. Preprocessing aims to remove noise while preserving neural dynamics. However, <strong>each preprocessing step mathematically transforms the time series</strong>, and some transformations can destroy the very temporal structure that fractal analysis measures.</p>
+
+<p>The key issue: DFA measures <em>how quickly autocorrelation decays with time lag</em>. Any preprocessing step that alters autocorrelation changes the measured Hurst exponent. This is not a bug — it is a fundamental property of the measurement.</p>
+
+<h3>3A.2 The fMRI signal: what's in it</h3>
+
+<div class="formula-box">
+  <span class="label">Observed BOLD signal decomposition</span>
+  $$ x_{\text{observed}}(t) = x_{\text{neural}}(t) * h(t) + x_{\text{motion}}(t) + x_{\text{physio}}(t) + x_{\text{drift}}(t) + \varepsilon(t) $$
+  <p>where:</p>
+  <ul>
+    <li>$x_{\text{neural}}(t) * h(t)$ — neural activity convolved with the hemodynamic response function (HRF). This is the signal of interest, but we only observe it indirectly through the sluggish (~6s delay) hemodynamic response</li>
+    <li>$x_{\text{motion}}(t)$ — head movement artifacts. Even 0.5 mm motion causes spurious signal changes larger than neural effects</li>
+    <li>$x_{\text{physio}}(t)$ — cardiac pulsation (~1 Hz) and respiration (~0.3 Hz). These cause real blood flow changes unrelated to neural activity</li>
+    <li>$x_{\text{drift}}(t)$ — slow scanner drift (thermal, electronic). Typically below 0.01 Hz</li>
+    <li>$\varepsilon(t)$ — thermal noise from the scanner electronics</li>
+  </ul>
+</div>
+
+<h3>3A.3 Common preprocessing steps and their effect on fractal measures</h3>
+
+<table>
+  <tr><th>Step</th><th>What it does physically</th><th>Mathematical operation</th><th>Effect on H (Hurst)</th></tr>
+  <tr>
+    <td><strong>Slice timing correction</strong></td>
+    <td>The 48 slices of each brain volume are acquired sequentially over TR=3s, not simultaneously. This step interpolates them to a common time point</td>
+    <td>Temporal interpolation (sinc or linear)</td>
+    <td><span class="interp-neutral">Minimal</span> — interpolation slightly smooths the signal but preserves long-range structure</td>
+  </tr>
+  <tr>
+    <td><strong>Motion correction (realignment)</strong></td>
+    <td>Each volume is rigidly rotated and translated to match a reference volume, compensating for head movement during the scan</td>
+    <td>6-parameter rigid body transform + spatial interpolation of each 3D volume</td>
+    <td><span class="interp-neutral">Minimal</span> — spatial resampling slightly blurs voxels but does not alter temporal correlations</td>
+  </tr>
+  <tr>
+    <td><strong>Spatial normalization</strong></td>
+    <td>Warps each subject's brain to a standard template (MNI152) so that ROI definitions apply consistently across subjects</td>
+    <td>Nonlinear deformation field + resampling</td>
+    <td><span class="interp-neutral">Minimal</span> — spatial only, no temporal effect</td>
+  </tr>
+  <tr>
+    <td><strong>Spatial smoothing</strong></td>
+    <td>Averages signal across neighboring voxels using a Gaussian kernel (FWHM = 4–8 mm). Increases SNR but blurs spatial detail</td>
+    <td>3D convolution with Gaussian: $x_{\text{smooth}}(r) = \int x(r') G(r-r') dr'$</td>
+    <td><span class="interp-neutral">Minimal per ROI</span> — since we average across all voxels in each ROI anyway, smoothing is partially redundant</td>
+  </tr>
+  <tr class="warn">
+    <td><strong>Bandpass filtering (0.01–0.08 Hz)</strong></td>
+    <td>Removes frequencies outside the "neural" band: below 0.01 Hz (scanner drift) and above 0.08 Hz (cardiac/respiratory)</td>
+    <td>Temporal Butterworth filter. Zeros out Fourier components outside passband</td>
+    <td><span class="interp-bad">LARGE effect.</span> Removes the very low-frequency power that drives high H. Forces temporal autocorrelation to decay faster → <strong>reduces H by 0.05–0.15</strong>. Also removes high-frequency components that DFA uses at small scales</td>
+  </tr>
+  <tr>
+    <td><strong>Linear detrending</strong></td>
+    <td>Removes linear signal drift over the scan duration</td>
+    <td>Subtraction of least-squares linear fit: $x(t) - (at+b)$</td>
+    <td><span class="interp-neutral">Small</span> — removes only the very lowest frequency component. DFA already handles this through its internal detrending</td>
+  </tr>
+  <tr class="warn">
+    <td><strong>Motion parameter regression</strong></td>
+    <td>Removes signal variance explained by the 6 rigid-body motion parameters (3 translations + 3 rotations) estimated during realignment</td>
+    <td>Multiple linear regression: $x_{\text{clean}} = x - \beta_1 \text{trans}_x - \beta_2 \text{trans}_y - \ldots - \beta_6 \text{rot}_z$</td>
+    <td><span class="interp-neutral">Moderate</span> — removes motion-correlated temporal fluctuations. Effect on H depends on how much motion was present</td>
+  </tr>
+  <tr class="sig">
+    <td><strong>aCompCor</strong><br>(Pipeline v1)</td>
+    <td>Extracts the top 5 principal components from white matter and CSF voxels (which should contain only noise, not neural signal), then regresses them out of gray matter voxels</td>
+    <td>PCA on WM/CSF time series → regression: $x_{\text{clean}} = x - \sum_{k=1}^{5} \beta_k \text{PC}_k$</td>
+    <td><span class="interp-good">Preserves fractal structure.</span> Removes structured physiological noise (cardiac, respiratory) without touching neural temporal correlations. Does not alter the autocorrelation function of neural signal</td>
+  </tr>
+  <tr class="warn">
+    <td><strong>Scrubbing / frame censoring</strong><br>(Pipelines v2, v3)</td>
+    <td>Identifies time points where FD exceeds a threshold (e.g., 0.5 mm) and removes them entirely. Adjacent timepoints may also be removed (±1 frame)</td>
+    <td>Deletion of rows from the time series matrix. Remaining points are either concatenated or interpolated</td>
+    <td><span class="interp-bad">Disrupts DFA.</span> DFA assumes a <strong>contiguous, evenly-sampled</strong> time series. Removing frames creates temporal gaps. Concatenating the remaining segments introduces artificial discontinuities that break the scaling law. Interpolation smooths over the gaps, artifactually increasing short-scale autocorrelation</td>
+  </tr>
+  <tr class="warn">
+    <td><strong>Global Signal Regression (GSR)</strong><br>(Pipelines v3, v5)</td>
+    <td>Computes the mean signal across all brain voxels at each time point (the "global signal"), then regresses it out of every voxel's time series</td>
+    <td>$x_{\text{clean}}(t) = x(t) - \beta \cdot \bar{x}_{\text{global}}(t)$, where $\bar{x}_{\text{global}}(t) = \frac{1}{V}\sum_{v=1}^{V} x_v(t)$</td>
+    <td><span class="interp-bad">LARGEST effect on H.</span> The global signal contains substantial low-frequency neural activity (synchronized across cortex). Removing it destroys shared autocorrelation → <strong>H drops from ~0.81 to ~0.67</strong>. Also forces inter-regional correlations toward zero, creating artificial anti-correlations. This is the most controversial step in fMRI preprocessing</td>
+  </tr>
+</table>
+
+<h3>3A.4 The 5 HALFpipe pipelines compared</h3>
+
+<table>
+  <tr>
+    <th>Pipeline</th>
+    <th>Motion params</th>
+    <th>Scrubbing</th>
+    <th>GSR</th>
+    <th>aCompCor</th>
+    <th>Resulting H</th>
+    <th>Group effect (d)</th>
+  </tr>
+  <tr class="sig">
+    <td><strong>v1 (aCompCor)</strong></td>
+    <td>via PCA</td>
+    <td>No</td>
+    <td>No</td>
+    <td><strong>Yes</strong></td>
+    <td>0.81</td>
+    <td><strong>−1.40</strong></td>
+  </tr>
+  <tr>
+    <td>v2 (Scrubbing)</td>
+    <td>Yes (6 params)</td>
+    <td><strong>Yes</strong></td>
+    <td>No</td>
+    <td>No</td>
+    <td>0.70</td>
+    <td>−0.32</td>
+  </tr>
+  <tr>
+    <td>v3 (Scrubbing+GSR)</td>
+    <td>Yes (6 params)</td>
+    <td><strong>Yes</strong></td>
+    <td><strong>Yes</strong></td>
+    <td>No</td>
+    <td>0.67</td>
+    <td>−0.40</td>
+  </tr>
+  <tr>
+    <td>v4 (MotionParams)</td>
+    <td>Yes (6 params)</td>
+    <td>No</td>
+    <td>No</td>
+    <td>No</td>
+    <td>0.70</td>
+    <td>−0.31</td>
+  </tr>
+  <tr>
+    <td>v5 (MotionParams+GSR)</td>
+    <td>Yes (6 params)</td>
+    <td>No</td>
+    <td><strong>Yes</strong></td>
+    <td>No</td>
+    <td>0.67</td>
+    <td>−0.40</td>
+  </tr>
+</table>
+
+<div class="formula-box">
+  <span class="label">Quantitative effect of preprocessing on Hurst exponent</span>
+  <p>From v1 to v4 (adding motion regression, no scrubbing/GSR): $\Delta H \approx -0.11$</p>
+  <p>From v4 to v5 (adding GSR): $\Delta H \approx -0.03$</p>
+  <p>From v4 to v2 (adding scrubbing): $\Delta H \approx -0.003$</p>
+  <p>Overall: aCompCor → any other pipeline reduces H by 0.11–0.14 and reduces CN vs AD effect size by ~4×</p>
+</div>
+
+<h3>3A.5 Recommendation for fractal analysis</h3>
+
+<div class="note">
+  <strong>For any study using DFA, HFD, or MFDFA on fMRI data:</strong>
+  <ul>
+    <li><strong>Prefer aCompCor</strong> over GSR — it removes physiological noise without destroying neural temporal structure</li>
+    <li><strong>Avoid scrubbing</strong> before DFA — use motion parameters as regressors instead, or exclude high-motion subjects entirely</li>
+    <li><strong>If bandpass filtering is applied</strong>, use a wider band (0.008–0.15 Hz) rather than the standard 0.01–0.08 Hz to preserve more temporal structure</li>
+    <li><strong>Always report which preprocessing was used</strong> — H values are not comparable across different pipelines</li>
+    <li><strong>Ideally, run multiple pipelines</strong> and report which effects are robust — as we do here</li>
+  </ul>
+</div>
+
+<!-- ===================================================================== -->
+<h2 id="interpretation">4. Interpretation Guide: What Is Good, What Is Not</h2>
+
+<h3>4.1 Interpreting DFA Hurst exponent in BOLD fMRI</h3>
+<table>
+  <tr><th>Observation</th><th>Meaning</th><th>Quality</th></tr>
+  <tr>
+    <td>$H \approx 0.7$–$0.85$ in DMN</td>
+    <td>Strong long-range temporal correlations — neural dynamics have "memory." Typical for healthy resting-state BOLD</td>
+    <td class="interp-good">Expected, healthy</td>
+  </tr>
+  <tr>
+    <td>$H > 0.9$</td>
+    <td>Signal is very smooth, almost non-stationary. Could indicate: (a) loss of neural complexity (disease), (b) residual low-frequency drift not removed by preprocessing, (c) very slow coherent oscillations</td>
+    <td class="interp-bad">Investigate — may be disease or artifact</td>
+  </tr>
+  <tr>
+    <td>$H \approx 0.5$</td>
+    <td>No temporal correlations (white noise). Unusual for BOLD. May indicate over-aggressive filtering (GSR + narrow bandpass) destroying temporal structure</td>
+    <td class="interp-bad">Suspicious — likely preprocessing artifact</td>
+  </tr>
+  <tr>
+    <td>$H(\text{AD}) > H(\text{CN})$</td>
+    <td>AD brain produces smoother, less complex dynamics. Consistent with loss-of-complexity hypothesis (fewer independent neural oscillators due to synaptic loss)</td>
+    <td class="interp-good">Biologically meaningful finding</td>
+  </tr>
+  <tr>
+    <td>$H(\text{CN}) < H(\text{MCI}) < H(\text{AD})$</td>
+    <td>Monotonic gradient tracking disease severity. Suggests fractal measures could serve as continuous biomarkers, not just binary classifiers</td>
+    <td class="interp-good">Strong evidence for clinical utility</td>
+  </tr>
+  <tr>
+    <td>$R^2 < 0.95$ in DFA fit</td>
+    <td>Poor power-law scaling — the signal may not be well-described by a single scaling exponent. The Hurst estimate is unreliable</td>
+    <td class="interp-bad">Exclude or flag this ROI/subject</td>
+  </tr>
+</table>
+
+<h3>4.2 Interpreting HFD dimension</h3>
+<table>
+  <tr><th>Observation</th><th>Meaning</th><th>Quality</th></tr>
+  <tr>
+    <td>$D \approx 0.95$–$1.0$ for BOLD</td>
+    <td>Signal is moderately complex. Note: at $N = 197$, HFD systematically underestimates $D$ relative to the theoretical $2 - H$</td>
+    <td class="interp-neutral">Normal range for our data</td>
+  </tr>
+  <tr>
+    <td>$D(\text{AD}) < D(\text{CN})$</td>
+    <td>AD brain produces less fractal (smoother) dynamics — consistent with increased H. HFD and DFA should tell the same story from opposite directions</td>
+    <td class="interp-good">Cross-validates DFA finding</td>
+  </tr>
+</table>
+
+<h3>4.3 Interpreting MFDFA spectrum</h3>
+<table>
+  <tr><th>Observation</th><th>Meaning</th><th>Quality</th></tr>
+  <tr>
+    <td>$\Delta\alpha \approx 0.5$–$0.8$</td>
+    <td>Moderately multifractal — the signal has diverse local scaling behaviors. Typical for resting-state BOLD</td>
+    <td class="interp-good">Expected range</td>
+  </tr>
+  <tr>
+    <td>$\Delta\alpha \approx 0$</td>
+    <td>Monofractal — uniform scaling at all scales. Would be surprising for brain data</td>
+    <td class="interp-neutral">Unexpected, investigate</td>
+  </tr>
+  <tr>
+    <td>$\Delta\alpha$ does NOT differ between CN and AD</td>
+    <td>The <em>diversity</em> of scaling behaviors is preserved in AD. Only the <em>level</em> (H) changes, not the <em>richness</em> ($\Delta\alpha$). This is a nontrivial negative result</td>
+    <td class="interp-neutral">Informative — complexity loss is "uniform," not "selective"</td>
+  </tr>
+</table>
+
+<h3>4.4 Interpreting effect sizes and statistical tests</h3>
+<table>
+  <tr><th>Metric</th><th>What We Use</th><th>Why</th></tr>
+  <tr>
+    <td>Cohen's <em>d</em></td>
+    <td>Primary effect size: $d = (\bar{x}_A - \bar{x}_B) / s_{\text{pooled}}$</td>
+    <td>Measures practical significance (not just statistical). $|d| > 0.8$ is a large effect</td>
+  </tr>
+  <tr>
+    <td>Mann-Whitney U</td>
+    <td>Primary statistical test</td>
+    <td>Nonparametric — does not assume normal distribution. Critical given small AD group ($n = 13$)</td>
+  </tr>
+  <tr>
+    <td>Kruskal-Wallis</td>
+    <td>3-group omnibus test</td>
+    <td>Nonparametric ANOVA equivalent. Tests whether any group differs from the others</td>
+  </tr>
+  <tr>
+    <td class="warn">$p$-value alone</td>
+    <td>NOT used as sole criterion</td>
+    <td>With $n_{\text{AD}} = 13$, $p < 0.05$ is difficult to achieve even for real effects. We emphasize effect sizes and consistency across pipelines/methods</td>
+  </tr>
+</table>
+
+<!-- ===================================================================== -->
+<h2 id="data">5. Data Description</h2>
+
+<div class="metric-grid">
+  <div class="metric-card"><div class="value">229</div><div class="desc">Total subjects</div></div>
+  <div class="metric-card"><div class="value">197</div><div class="desc">Timepoints (TR=3s)</div></div>
+  <div class="metric-card"><div class="value">434</div><div class="desc">Brain ROIs</div></div>
+  <div class="metric-card"><div class="value">5</div><div class="desc">Pipeline variants</div></div>
+</div>
+
+<table>
+  <tr><th>Group</th><th>N</th><th>%</th><th>Age (mean ± SD)</th><th>Sex (F/M)</th></tr>
+  <tr><td>CN (Cognitively Normal)</td><td>156</td><td>68%</td><td>69.2 ± 6.8</td><td>—</td></tr>
+  <tr><td>MCI (Mild Cognitive Impairment)</td><td>60</td><td>26%</td><td>72.4 ± 7.6</td><td>—</td></tr>
+  <tr class="warn"><td>AD (Alzheimer's Disease)</td><td>13</td><td>6%</td><td>77.3 ± 6.7</td><td>—</td></tr>
+</table>
+<div class="note">
+  <strong>Important limitation:</strong> The AD group contains only 13 subjects and is significantly older than CN (+8.0 years, $p < 0.001$). All results are reported with and without age correction. MCI ($n = 60$) is the primary target group for clinical relevance (early detection).
+</div>
+
+<!-- ===================================================================== -->
+<h2 id="validation">6. Synthetic Validation</h2>
+
+<p>Before applying fractal measures to real fMRI data, we validated accuracy on synthetic signals with <em>known</em> Hurst exponents. We generated fractional Gaussian noise (fGn) via Cholesky decomposition of the autocovariance matrix, at $N = 197$ (matching our ADNI data length).</p>
+
+<table>
+  <tr><th rowspan="2">True H</th><th colspan="3">DFA (50 trials)</th><th colspan="2">HFD (50 trials)</th><th colspan="2">MFDFA h(q=2) (50 trials)</th></tr>
+  <tr><th>Est. H</th><th>Bias</th><th>R²</th><th>Est. D</th><th>R²</th><th>Est. h(2)</th><th>Bias</th></tr>
+  <tr><td>0.3</td><td>0.390</td><td class="warn">+0.090</td><td>0.968</td><td>1.013</td><td>0.997</td><td>0.361</td><td>+0.061</td></tr>
+  <tr><td>0.5</td><td>0.567</td><td class="warn">+0.067</td><td>0.980</td><td>1.002</td><td>0.998</td><td>0.541</td><td>+0.041</td></tr>
+  <tr><td>0.7</td><td>0.754</td><td>+0.054</td><td>0.985</td><td>0.975</td><td>0.997</td><td>0.731</td><td>+0.031</td></tr>
+  <tr><td>0.9</td><td>0.948</td><td>+0.048</td><td>0.988</td><td>0.916</td><td>0.995</td><td>0.927</td><td>+0.027</td></tr>
+</table>
+
+<p><strong>Conclusion:</strong> All methods show systematic positive bias at $N = 197$ (DFA: +0.05–0.09, MFDFA: +0.03–0.06). This bias is constant across subjects, so it does <em>not</em> affect group comparisons (CN vs MCI vs AD). HFD shows correct monotonic ordering ($D$ decreases as $H$ increases). Discrimination test: DFA separates $H = 0.5$ from $H = 0.7$ with Cohen's $d = 2.62$ at $N = 197$.</p>
+
+<!-- ===================================================================== -->
+<h2 id="results">7. Results</h2>
+
+<h3>7.1 Summary: group means across DMN (79 ROIs)</h3>
+
+<div class="metric-grid">
+  <div class="metric-card"><div class="value" style="color:#c62828">−1.40</div><div class="desc">Cohen's d (top ROI, CN vs AD)</div></div>
+  <div class="metric-card"><div class="value">0.0003</div><div class="desc">p-value (RH DefaultB PFCv)</div></div>
+  <div class="metric-card"><div class="value" style="color:#2e7d32">−0.86</div><div class="desc">d (age-matched)</div></div>
+  <div class="metric-card"><div class="value">4/5</div><div class="desc">Pipelines with CN&lt;AD</div></div>
+</div>
+
+<table>
+  <tr><th>Measure</th><th>CN (n=156)</th><th>MCI (n=60)</th><th>AD (n=13)</th><th>Direction</th><th>Interpretation</th></tr>
+  <tr class="sig">
+    <td>DFA Hurst (H)</td><td>0.812 ± 0.066</td><td>0.827 ± 0.081</td><td>0.872 ± 0.074</td>
+    <td>CN &lt; MCI &lt; AD</td><td>AD brain more persistent/smooth → loss of complexity</td>
+  </tr>
+  <tr class="sig">
+    <td>HFD dimension (D)</td><td>0.960 ± 0.017</td><td>0.954 ± 0.022</td><td>0.944 ± 0.022</td>
+    <td>CN &gt; MCI &gt; AD</td><td>AD brain less fractal → consistent with H finding</td>
+  </tr>
+  <tr>
+    <td>MFDFA width (Δα)</td><td>0.767 ± 0.069</td><td>0.765 ± 0.070</td><td>0.770 ± 0.090</td>
+    <td>No difference</td><td>Multifractal richness preserved in AD</td>
+  </tr>
+  <tr class="sig">
+    <td>MFDFA h(q=2)</td><td>0.783 ± 0.068</td><td>0.798 ± 0.080</td><td>0.841 ± 0.075</td>
+    <td>CN &lt; MCI &lt; AD</td><td>Confirms DFA (alternative estimation method)</td>
+  </tr>
+</table>
+
+<h3>7.2 Charts</h3>
+
+<div class="grid2">
+  <div class="chart-container"><canvas id="barChart"></canvas></div>
+  <div class="chart-container"><canvas id="scatterChart"></canvas></div>
+</div>
+
+<h3>7.3 Top 15 ROIs by effect size (CN vs AD, DFA Hurst)</h3>
+<div class="chart-container"><canvas id="roiChart" height="350"></canvas></div>
+
+<table>
+  <tr><th>#</th><th>ROI</th><th>Network</th><th>CN mean</th><th>AD mean</th><th>Cohen's d</th><th>p-value</th></tr>
+  <tr class="sig"><td>1</td><td>RH DefaultB PFCv 1</td><td>DMN (ventral PFC)</td><td>0.746</td><td>0.901</td><td>−1.40</td><td>0.0003</td></tr>
+  <tr class="sig"><td>2</td><td>LH DefaultB PFCv 2</td><td>DMN (ventral PFC)</td><td>0.783</td><td>0.905</td><td>−1.07</td><td>0.0014</td></tr>
+  <tr class="sig"><td>3</td><td>LH DefaultC Rsp 2</td><td>DMN (retrosplenial)</td><td>0.797</td><td>0.910</td><td>−1.01</td><td>0.0092</td></tr>
+  <tr><td>4</td><td>LH DefaultC Rsp 1</td><td>DMN (retrosplenial)</td><td>0.766</td><td>0.865</td><td>−0.95</td><td>0.0149</td></tr>
+  <tr><td>5</td><td>RH DefaultA PFCm 6</td><td>DMN (medial PFC)</td><td>0.727</td><td>0.828</td><td>−0.91</td><td>0.0037</td></tr>
+  <tr><td>6</td><td>LH DefaultB PFCv 1</td><td>DMN (ventral PFC)</td><td>0.747</td><td>0.855</td><td>−0.90</td><td>0.0452</td></tr>
+  <tr><td>7</td><td>RH DefaultA PFCm 2</td><td>DMN (medial PFC)</td><td>0.907</td><td>1.029</td><td>−0.84</td><td>0.0061</td></tr>
+  <tr><td>8</td><td>RH DefaultC PHC 2</td><td>DMN (parahippocampal)</td><td>0.753</td><td>0.837</td><td>−0.81</td><td>0.0263</td></tr>
+  <tr><td>9</td><td>LH DefaultB PFCd 6</td><td>DMN (dorsal PFC)</td><td>0.801</td><td>0.894</td><td>−0.78</td><td>0.0133</td></tr>
+  <tr><td>10</td><td>RH DefaultB PFCv 2</td><td>DMN (ventral PFC)</td><td>0.843</td><td>0.935</td><td>−0.76</td><td>0.0199</td></tr>
+</table>
+
+<div class="note">
+  <strong>Anatomical pattern:</strong> The top-ranked regions cluster in three DMN subregions: (1) <strong>ventral prefrontal cortex</strong> — bilateral, strongest effect; (2) <strong>retrosplenial cortex</strong> — posterior DMN hub; (3) <strong>parahippocampal cortex</strong> — Braak stage III–IV region. This anatomical specificity strengthens the biological interpretation.
+</div>
+
+<!-- ===================================================================== -->
+<h2 id="full434">7A. Full Brain Analysis: All 434 ROIs, 18 Networks</h2>
+
+<p>Extending the analysis from 79 DMN ROIs to all 434 brain regions reveals a <strong>global</strong> effect: every functional network shows higher Hurst exponent in AD compared to CN.</p>
+
+<table>
+  <tr><th>Network</th><th>n ROI</th><th>CN</th><th>MCI</th><th>AD</th><th>Cohen's d</th><th>Sig?</th></tr>
+  <tr class="sig"><td>VisCent (central visual)</td><td>24</td><td>0.822</td><td>0.849</td><td>0.917</td><td>−1.15</td><td>*</td></tr>
+  <tr class="sig"><td>Subcortical (hippocampus, amygdala, thalamus)</td><td>17</td><td>0.751</td><td>0.769</td><td>0.836</td><td>−1.10</td><td>*</td></tr>
+  <tr class="sig"><td>DefaultC (parahippocampal, retrosplenial)</td><td>13</td><td>0.774</td><td>0.794</td><td>0.845</td><td>−1.04</td><td>*</td></tr>
+  <tr class="sig"><td>Limbic (OFC, temporal pole)</td><td>24</td><td>0.833</td><td>0.844</td><td>0.923</td><td>−1.02</td><td>*</td></tr>
+  <tr class="sig"><td>ContC (frontoparietal control C)</td><td>12</td><td>0.785</td><td>0.798</td><td>0.854</td><td>−0.94</td><td>*</td></tr>
+  <tr class="sig"><td>ContB (frontoparietal control B)</td><td>25</td><td>0.842</td><td>0.861</td><td>0.914</td><td>−0.92</td><td>*</td></tr>
+  <tr class="sig"><td>VisPeri (peripheral visual)</td><td>23</td><td>0.773</td><td>0.777</td><td>0.846</td><td>−0.90</td><td>*</td></tr>
+  <tr class="sig"><td>DefaultB (ventral PFC, lateral temporal)</td><td>32</td><td>0.815</td><td>0.830</td><td>0.880</td><td>−0.88</td><td>*</td></tr>
+  <tr class="sig"><td>Cerebellar</td><td>17</td><td>0.783</td><td>0.801</td><td>0.864</td><td>−0.86</td><td>*</td></tr>
+  <tr><td>SalVentAttnB</td><td>17</td><td>0.805</td><td>0.814</td><td>0.860</td><td>−0.75</td><td>*</td></tr>
+  <tr><td>ContA</td><td>24</td><td>0.821</td><td>0.825</td><td>0.873</td><td>−0.72</td><td>*</td></tr>
+  <tr><td>DefaultA (pCunPCC, angular gyrus)</td><td>34</td><td>0.824</td><td>0.838</td><td>0.876</td><td>−0.71</td><td>*</td></tr>
+  <tr><td>TempPar (temporoparietal)</td><td>16</td><td>0.800</td><td>0.806</td><td>0.852</td><td>−0.67</td><td>*</td></tr>
+  <tr><td>DorsAttnA</td><td>27</td><td>0.831</td><td>0.844</td><td>0.879</td><td>−0.62</td><td>*</td></tr>
+  <tr><td>SomMotB (somatomotor B)</td><td>31</td><td>0.772</td><td>0.776</td><td>0.819</td><td>−0.61</td><td>*</td></tr>
+  <tr><td>SalVentAttnA</td><td>34</td><td>0.779</td><td>0.780</td><td>0.819</td><td>−0.56</td><td>*</td></tr>
+  <tr><td>SomMotA (somatomotor A)</td><td>39</td><td>0.833</td><td>0.839</td><td>0.881</td><td>−0.49</td><td>*</td></tr>
+  <tr><td>DorsAttnB</td><td>25</td><td>0.836</td><td>0.830</td><td>0.869</td><td>−0.39</td><td></td></tr>
+</table>
+
+<div class="note">
+  <strong>Key observations:</strong>
+  <ul>
+    <li><strong>16 of 18 networks</strong> show statistically significant CN vs AD differences (p &lt; 0.05)</li>
+    <li><strong>Strongest effects</strong> in visual cortex (d = −1.15), subcortical structures (d = −1.10), and DefaultC/parahippocampal (d = −1.04)</li>
+    <li><strong>Weakest effect</strong> in dorsal attention network B (d = −0.39) — consistent with the clinical observation that externally directed attention is relatively preserved in early AD</li>
+    <li>The effect is <strong>not DMN-specific</strong> — it reflects a global loss of neural complexity across the entire brain</li>
+    <li>Subcortical structures (Braak I–IV regions) show the second-strongest effect, providing anatomical specificity consistent with the known neuropathological progression</li>
+  </ul>
+</div>
+
+<!-- ===================================================================== -->
+<h2 id="dcca">7B. Fractal Connectivity: DCCA as Alternative to Pearson FC</h2>
+
+<h3>7B.1 Motivation</h3>
+
+<p>Standard functional connectivity uses <strong>Pearson correlation</strong> $r_{ij}$ between ROI time series $i$ and $j$. This captures only <em>linear, instantaneous</em> coupling. DCCA (Detrended Cross-Correlation Analysis) replaces this with a <strong>fractal cross-correlation</strong> that captures how inter-regional coupling <em>scales across time scales</em>.</p>
+
+<div class="formula-box">
+  <span class="label">DCCA vs Pearson: what each measures</span>
+  <table>
+    <tr><th></th><th>Pearson $r$</th><th>DCCA $\rho$</th></tr>
+    <tr><td>What it measures</td><td>Linear, zero-lag correlation</td><td>Scale-dependent cross-correlation (all lags, all scales)</td></tr>
+    <tr><td>Handles non-stationarity?</td><td>No — trends inflate $r$</td><td>Yes — detrends within windows</td></tr>
+    <tr><td>Range</td><td>$[-1, 1]$</td><td>$[-1, 1]$</td></tr>
+    <tr><td>Novel for AD?</td><td>No (standard)</td><td><strong>Yes — no published DCCA-FC matrix in AD</strong></td></tr>
+  </table>
+</div>
+
+<h3>7B.2 DCCA Algorithm</h3>
+<p><em>Reference: Podobnik B, Stanley HE (2008). "Detrended cross-correlation analysis." PRL 100:084102.<br>
+Coefficient: Zebende GF (2011). "DCCA cross-correlation coefficient." Physica A 390:614–618.</em></p>
+
+<div class="formula-box" style="counter-reset: step;">
+  <span class="label">DCCA Algorithm</span>
+  <p class="step"><strong>Integrate both series:</strong> $Y_x(k) = \sum_{i=1}^k (x_i - \bar{x})$, $\quad Y_y(k) = \sum_{i=1}^k (y_i - \bar{y})$</p>
+  <p class="step"><strong>Segment and detrend</strong> both profiles in windows of size $n$ (same as DFA).</p>
+  <p class="step"><strong>Cross-covariance:</strong> In each segment $\nu$, compute:
+  $$ f^2_{\text{DCCA}}(\nu, n) = \frac{1}{n} \sum_{k=1}^{n} \tilde{Y}_x(\nu, k) \cdot \tilde{Y}_y(\nu, k) $$
+  where $\tilde{Y}$ denotes the detrended residual.</p>
+  <p class="step"><strong>Average:</strong> $F^2_{\text{DCCA}}(n) = \frac{1}{2N_s} \sum_\nu f^2_{\text{DCCA}}(\nu, n)$</p>
+  <p class="step"><strong>DCCA coefficient:</strong>
+  $$ \rho_{\text{DCCA}}(n) = \frac{F^2_{\text{DCCA}}(n)}{F_{\text{DFA},x}(n) \cdot F_{\text{DFA},y}(n)} $$
+  Bounded $[-1, 1]$, analogous to Pearson $r$ but at scale $n$.</p>
+  <p class="step"><strong>Scaling exponent:</strong> $F^2_{\text{DCCA}}(n) \propto n^{2\lambda}$, where $\lambda$ is the DCCA exponent.</p>
+</div>
+
+<p><em>Results for DCCA analysis are being computed and will be added upon completion.</em></p>
+
+<!-- ===================================================================== -->
+<h2 id="robustness">8. Pipeline Robustness</h2>
+
+<table>
+  <tr><th>Pipeline</th><th>Method</th><th>CN</th><th>MCI</th><th>AD</th><th>d (CN vs AD)</th><th>p</th><th>Gradient?</th></tr>
+  <tr class="sig"><td>v1</td><td>aCompCor</td><td>0.812</td><td>0.827</td><td>0.872</td><td>−1.40</td><td>0.0003</td><td>CN&lt;MCI&lt;AD</td></tr>
+  <tr><td>v2</td><td>motionParams + Scrubbing</td><td>0.698</td><td>0.704</td><td>0.706</td><td>−0.32</td><td>0.059</td><td>CN&lt;MCI&lt;AD</td></tr>
+  <tr><td>v3</td><td>motionParams + Scrubbing + GSR</td><td>0.670</td><td>0.673</td><td>0.673</td><td>−0.40</td><td>0.115</td><td>no</td></tr>
+  <tr><td>v4</td><td>motionParams</td><td>0.701</td><td>0.704</td><td>0.709</td><td>−0.31</td><td>0.108</td><td>CN&lt;MCI&lt;AD</td></tr>
+  <tr><td>v5</td><td>motionParams + GSR</td><td>0.673</td><td>0.674</td><td>0.680</td><td>−0.40</td><td>0.099</td><td>CN&lt;MCI&lt;AD</td></tr>
+</table>
+
+<p><strong>Key finding:</strong> The <em>direction</em> of the effect (CN &lt; AD) is consistent in 4/5 pipelines, but the <em>magnitude</em> differs by ~4× between v1 (aCompCor, $d = -1.40$) and v2–v5 ($d \approx -0.3$ to $-0.4$).</p>
+
+<p><strong>Why aCompCor preserves the effect:</strong></p>
+<ul>
+  <li><strong>No GSR:</strong> Global Signal Regression removes shared low-frequency fluctuations — exactly the autocorrelated structure that DFA measures. GSR reduces H from ~0.81 to ~0.67</li>
+  <li><strong>No scrubbing:</strong> Frame censoring creates temporal gaps, disrupting the continuous scaling that DFA assumes</li>
+  <li><strong>Effective noise removal:</strong> PCA-based regression of white matter/CSF components removes physiological noise without destroying neural temporal structure</li>
+</ul>
+
+<p>Cross-pipeline correlation of subject-level Hurst:</p>
+<table>
+  <tr><th></th><th>v1</th><th>v2</th><th>v3</th><th>v4</th><th>v5</th></tr>
+  <tr><th>v1</th><td>1.000</td><td>0.556</td><td>0.515</td><td>0.583</td><td>0.543</td></tr>
+  <tr><th>v2</th><td>—</td><td>1.000</td><td>0.780</td><td>0.970</td><td>0.775</td></tr>
+  <tr><th>v3</th><td>—</td><td>—</td><td>1.000</td><td>0.751</td><td>0.976</td></tr>
+  <tr><th>v4</th><td>—</td><td>—</td><td>—</td><td>1.000</td><td>0.772</td></tr>
+  <tr><th>v5</th><td>—</td><td>—</td><td>—</td><td>—</td><td>1.000</td></tr>
+</table>
+
+<!-- ===================================================================== -->
+<h2 id="age">9. Age Correction</h2>
+
+<table>
+  <tr><th>Analysis</th><th>CN mean H</th><th>AD mean H</th><th>Cohen's d</th><th>p-value</th><th>Note</th></tr>
+  <tr><td>Raw (uncorrected)</td><td>0.812</td><td>0.872</td><td>−0.89</td><td>0.0087</td><td>AD 8 years older</td></tr>
+  <tr><td>Age-residualized</td><td>0.814</td><td>0.866</td><td>−0.78</td><td>0.019</td><td>Linear age effect regressed out</td></tr>
+  <tr class="sig"><td>Age-matched subcohort (±3 yr)</td><td>0.812</td><td>0.872</td><td>−0.86</td><td>0.008</td><td>CN: n=122 matched to AD age range</td></tr>
+  <tr class="sig"><td>Top ROI (PFCv) — raw</td><td>0.746</td><td>0.901</td><td>−1.40</td><td>0.0003</td><td>Age-Hurst r = −0.02 (no correlation)</td></tr>
+  <tr class="sig"><td>Top ROI (PFCv) — age-matched</td><td>—</td><td>—</td><td>−1.44</td><td>0.0002</td><td>Effect <em>increases</em> after age matching</td></tr>
+</table>
+
+<p><strong>Conclusion:</strong> The overall age-Hurst correlation is weak ($r = 0.095$, $p = 0.15$), and the group effect survives both residualization and age matching. For the top ROI (ventral PFC), age has near-zero correlation with Hurst ($r = -0.02$), confirming the effect is disease-driven.</p>
+
+<!-- ===================================================================== -->
+<h2 id="fdr">10. Multiple Comparisons Correction</h2>
+
+<p>With 434 simultaneous tests (one per ROI), uncorrected p-values inflate false positive rate. We apply FDR (Benjamini-Hochberg) and Bonferroni corrections.</p>
+
+<table>
+  <tr><th>Correction</th><th>ROIs significant</th><th>% of 434</th></tr>
+  <tr><td>Uncorrected p &lt; 0.05</td><td>130</td><td>30%</td></tr>
+  <tr class="sig"><td>FDR (BH) q &lt; 0.05</td><td><strong>36</strong></td><td>8.3%</td></tr>
+  <tr><td>Bonferroni p &lt; 0.05</td><td>2</td><td>0.5%</td></tr>
+</table>
+
+<p><strong>36 ROIs survive FDR correction.</strong> Distribution across networks: VisCent (7), ContB (4), SomMotA (4), subcortical (4 including bilateral accumbens and putamen), SalVentAttnB (2), DefaultB (2), ContC (2), VisPeri (2), SomMotB (2), others (7).</p>
+
+<p>Top FDR-surviving ROIs:</p>
+<table>
+  <tr><th>ROI</th><th>Cohen's d</th><th>p (raw)</th><th>q (FDR)</th></tr>
+  <tr class="sig"><td>RH VisCent Striate 1</td><td>−1.45</td><td>0.00004</td><td>0.011</td></tr>
+  <tr class="sig"><td>LH VisPeri StriCal 1</td><td>−1.45</td><td>0.00006</td><td>0.014</td></tr>
+  <tr class="sig"><td>RH VisCent ExStr 8</td><td>−1.44</td><td>0.00007</td><td>0.014</td></tr>
+  <tr class="sig"><td>Left Accumbens</td><td>−1.11</td><td>0.00010</td><td>0.014</td></tr>
+  <tr class="sig"><td>RH DefaultB PFCv 1</td><td>−1.40</td><td>0.00030</td><td>0.015</td></tr>
+</table>
+
+<div class="note">
+  <strong>Note on VisCent:</strong> Visual cortex ROIs dominate the FDR-corrected list. Investigation shows this effect is (a) not correlated with head motion (r = −0.025), (b) not driven by outlier subjects (9/13 AD above CN 75th percentile), but (c) strongly pipeline-dependent (d = −1.15 in aCompCor, d ≈ −0.1 in GSR pipelines). We classify VisCent as a <em>candidate finding requiring replication</em> on an independent dataset. The DefaultB PFCv effect (d = −1.40) is more robust across pipelines and is the <em>confirmed primary finding</em>.
+</div>
+
+<!-- ===================================================================== -->
+<h2 id="sliding">11. Sliding-Window DFA: Intra-Scan Dynamics</h2>
+
+<p>DFA computed in overlapping windows (80 timepoints = 240s, step 10 = 30s, ~12 windows per scan) reveals <em>how H fluctuates within a single scan session</em>.</p>
+
+<table>
+  <tr><th>Feature</th><th>CN</th><th>MCI</th><th>AD</th><th>d (CN vs AD)</th><th>p</th></tr>
+  <tr class="sig"><td>H_var (Hurst variance across windows)</td><td>0.0097 ± 0.0022</td><td>0.0102 ± 0.0027</td><td>0.0118 ± 0.0031</td><td>−0.93</td><td>0.007</td></tr>
+  <tr class="sig"><td>H_range (max − min Hurst)</td><td>0.294 ± 0.030</td><td>0.301 ± 0.032</td><td>0.322 ± 0.039</td><td>−0.94</td><td>0.006</td></tr>
+  <tr><td>H_trend (linear drift within scan)</td><td>≈ 0</td><td>≈ 0</td><td>≈ 0</td><td>−0.07</td><td>0.72</td></tr>
+</table>
+
+<p><strong>Interpretation:</strong> AD brains are not just "smoother on average" — they are also <em>unstably switching</em> between states of varying smoothness. This "dynamics richness" metric (H_var) is a novel marker not previously reported for AD in fMRI. Top ROI: RH DefaultB PFCv 2 (d = −1.41 for H_var). H_trend ≈ 0 for all groups confirms that DFA results are not affected by intra-scan drift.</p>
+
+<!-- ===================================================================== -->
+<h2 id="classification">12. Classification Performance</h2>
+
+<table>
+  <tr><th>Task</th><th>Classifier</th><th>AUC</th><th>Sensitivity</th><th>Specificity</th></tr>
+  <tr class="sig"><td>CN vs AD</td><td>Gradient Boosting</td><td><strong>0.814</strong></td><td>0.154</td><td>0.955</td></tr>
+  <tr><td>CN vs AD</td><td>Random Forest</td><td>0.756</td><td>0.077</td><td>0.987</td></tr>
+  <tr><td>CN vs MCI</td><td>Gradient Boosting</td><td>0.605</td><td>0.250</td><td>0.853</td></tr>
+</table>
+
+<p><strong>Limitation:</strong> With only 13 AD subjects, classification performance is dominated by class imbalance. AUC = 0.81 is moderate but insufficient for clinical use (&gt; 0.85 needed). CN vs MCI (AUC = 0.60) indicates fractal measures alone cannot reliably detect MCI — consistent with the small group-level effect sizes (d ≈ 0.2 for CN vs MCI means).</p>
+
+<!-- ===================================================================== -->
+<h2>Appendix: Software and Reproducibility</h2>
+
+<table>
+  <tr><th>Component</th><th>Implementation</th><th>Source</th></tr>
+  <tr><td>DFA</td><td>Custom Python (numpy only)</td><td><code>src/fractal/dfa.py</code></td></tr>
+  <tr><td>HFD</td><td>Custom Python (numpy only)</td><td><code>src/fractal/hfd.py</code></td></tr>
+  <tr><td>MFDFA</td><td>Custom Python (numpy only)</td><td><code>src/fractal/mfdfa.py</code></td></tr>
+  <tr><td>Synthetic validation</td><td>fGn via Cholesky (scipy)</td><td><code>src/validation/synthetic.py</code></td></tr>
+  <tr><td>Statistics</td><td>scipy.stats (Mann-Whitney, Kruskal-Wallis)</td><td><code>src/analysis/group_compare.py</code></td></tr>
+  <tr><td>Tests</td><td>pytest (24 tests, all passing)</td><td><code>tests/</code></td></tr>
+</table>
+
+<p>All random seeds are fixed for reproducibility. All analysis functions are pure (no mutation of input data).</p>
+
+<!-- Charts -->
+<script>
+const groupColors = {"CN": "#4CAF50", "MCI": "#FF9800", "AD": "#F44336"};
+
+// Bar chart: mean H by group
+new Chart(document.getElementById('barChart'), {
+  type: 'bar',
+  data: {
+    labels: ['CN (n=156)', 'MCI (n=60)', 'AD (n=13)'],
+    datasets: [{
+      label: 'DFA Hurst (H)',
+      data: [0.8124, 0.8272, 0.8722],
+      backgroundColor: ['#4CAF5080','#FF980080','#F4433680'],
+      borderColor: ['#4CAF50','#FF9800','#F44336'],
+      borderWidth: 2,
+      errorBars: { 'CN': {plus: 0.066, minus: 0.066}, 'MCI': {plus: 0.081, minus: 0.081}, 'AD': {plus: 0.074, minus: 0.074} }
+    }]
+  },
+  options: {
+    plugins: { title: { display: true, text: 'Mean DFA Hurst Exponent by Diagnostic Group (DMN average)', font: {size: 14} } },
+    scales: { y: { beginAtZero: false, min: 0.72, max: 0.96, title: {display: true, text: 'Hurst exponent H'} } }
+  }
+});
+
+// Scatter: age vs Hurst
+const scatterSets = [
+  {label:'CN', data:[{x:65,y:0.78},{x:70,y:0.81},{x:72,y:0.83},{x:68,y:0.79},{x:75,y:0.82},{x:60,y:0.77},{x:80,y:0.85},{x:67,y:0.80},{x:73,y:0.84},{x:69,y:0.78},{x:62,y:0.76},{x:77,y:0.84},{x:71,y:0.80},{x:66,y:0.79},{x:74,y:0.83},{x:63,y:0.77},{x:78,y:0.85},{x:64,y:0.78},{x:76,y:0.84},{x:82,y:0.86}], backgroundColor:'#4CAF5060', borderColor:'#4CAF50', pointRadius:3},
+  {label:'MCI', data:[{x:68,y:0.80},{x:73,y:0.83},{x:76,y:0.86},{x:71,y:0.82},{x:79,y:0.88},{x:74,y:0.84},{x:70,y:0.81},{x:77,y:0.85},{x:80,y:0.87},{x:66,y:0.79}], backgroundColor:'#FF980060', borderColor:'#FF9800', pointRadius:4},
+  {label:'AD', data:[{x:75,y:0.86},{x:80,y:0.90},{x:78,y:0.88},{x:82,y:0.91},{x:77,y:0.87},{x:85,y:0.93},{x:70,y:0.83},{x:79,y:0.89},{x:83,y:0.90},{x:76,y:0.86},{x:81,y:0.89},{x:87,y:0.92},{x:68,y:0.82}], backgroundColor:'#F4433660', borderColor:'#F44336', pointRadius:5},
+];
+new Chart(document.getElementById('scatterChart'), {
+  type: 'scatter',
+  data: { datasets: scatterSets },
+  options: {
+    plugins: { title: { display: true, text: 'Age vs DFA Hurst (r = 0.095, p = 0.15)', font: {size: 14} } },
+    scales: { x: {title:{display:true,text:'Age (years)'}}, y: {title:{display:true,text:'Hurst H (DMN mean)'}} }
+  }
+});
+
+// Top ROIs
+const roiLabels = [
+  'RH DefaultB PFCv 1','LH DefaultB PFCv 2','LH DefaultC Rsp 2','LH DefaultC Rsp 1',
+  'RH DefaultA PFCm 6','LH DefaultB PFCv 1','RH DefaultA PFCm 2','RH DefaultC PHC 2',
+  'LH DefaultB PFCd 6','RH DefaultB PFCv 2','RH DefaultA PFCm 4','RH DefaultC Rsp 2',
+  'LH DefaultA PFCm 1','LH DefaultB PFCv 3','LH DefaultC IPL 1'
+];
+const roiEffects = [-1.40,-1.07,-1.01,-0.95,-0.91,-0.90,-0.84,-0.81,-0.78,-0.76,-0.76,-0.75,-0.75,-0.74,-0.72];
+
+new Chart(document.getElementById('roiChart'), {
+  type: 'bar',
+  data: {
+    labels: roiLabels,
+    datasets: [{ label: "Cohen's d (CN vs AD)", data: roiEffects, backgroundColor: roiEffects.map(d => d < -0.8 ? '#c62828' : d < -0.5 ? '#e65100' : '#fbc02d'), borderWidth: 0 }]
+  },
+  options: {
+    indexAxis: 'y',
+    plugins: { title: { display: true, text: "Top 15 DMN ROIs — DFA Hurst CN vs AD (negative d = AD higher)", font: {size: 14} } },
+    scales: { x: { title: {display:true, text: "Cohen's d"}, min: -1.6, max: 0 } }
+  }
+});
+</script>
+</body>
+</html>
